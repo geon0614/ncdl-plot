@@ -4,7 +4,7 @@ Origin-style publication XY plots from data files. Same input -> same figure; si
 so a figure pasted into PowerPoint at 100% keeps its font sizes. Runs locally, no AI or network needed.
 
 ```
-pip install -e ".[gui]"               # Python 3.11+  (Windows: run_ncdlplot.bat, or the NCDLPlot.exe build)
+pip install -e ".[gui]"               # Python 3.11+  (Windows: run_ncdlplot.bat, or the NCDLPlot.exe build; Mac: packaging/build_mac.sh -> dist/NCDLPlot.app)
 ncdlplot gui                          # the window: drop a file, or Ctrl+V cells copied in Excel
 ncdlplot quick data.csv               # detect columns, plot, write data.svg/pdf/png + data.json
 ncdlplot inspect data.csv             # what each column was detected as

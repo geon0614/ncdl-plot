@@ -10,3 +10,6 @@ samples/private/
 *.ppt
 *.opju
 *.opj
+build/
+dist/
+.venv/
