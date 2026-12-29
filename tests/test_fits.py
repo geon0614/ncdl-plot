@@ -136,11 +136,46 @@ def test_confusion_matrix_heatmap():
     assert spec.heatmap is not None and spec.x.title == "Predicted" and spec.y.title == "True"
     res = render(spec)
     assert [t for _, t in res.tick_labels["y"]][:3] == ["0", "1", "2"] and not res.overlaps
+    assert {t.get_rotation() for t in res.ax.get_yticklabels()} == {0}     # numbers stay upright
     cells = [t for t in res.ax.texts]
     assert len(cells) == 100 and cells[0].get_text() == str(int(df.iloc[0, 1]))
     spec.heatmap = spec.heatmap.model_copy(update={"normalize": "row"})
     res = render(spec)
     assert float(res.ax.texts[0].get_text()) == pytest.approx(df.iloc[0, 1] / df.iloc[0, 1:].sum() * 100, abs=0.06)
+
+
+@pytest.mark.parametrize("page", [None, ((108.91, 83.36), (19.39, 15.41, 14.11, 9.6)),   # Origin_PI_standard
+                                  ((83.78, 83.36), (17.01, 11.55, 15.79, 9.38))])        # Origin_PI_square
+def test_confusion_matrix_square_cells_names_clear(tmp_path, page):
+    """n x n: square frame; the y title clears long class names; the colour bar numbers stay on the page."""
+    f = tmp_path / "cm.csv"
+    f.write_text("True class \\ Predicted class,N,SVEB,VEB,F\nN,90,4,2,4\nSVEB,6,40,3,1\n"
+                 "VEB,2,3,60,5\nF,4,1,2,23\n")
+    spec = auto_spec(f)
+    if page:
+        spec.size = spec.size.model_copy(update={"mode": "canvas", "canvas_mm": page[0], "base_pt": 11.0,
+                                                 "margins_mm": page[1]})
+        spec.x.title_offset_mm, spec.y.title_offset_mm = 9.7, 9.6
+    res = render(spec)
+    assert res.frame_mm[0] == pytest.approx(res.frame_mm[1]) and not res.overlaps and not res.warnings
+    r = res.fig.canvas.get_renderer()
+    title = res.ax.yaxis.label.get_window_extent(r)
+    assert title.x1 < min(t.get_window_extent(r).x0 for t in res.ax.get_yticklabels())
+    assert {t.get_rotation() for t in res.ax.get_yticklabels()} == {90}
+    res.fig.savefig(tmp_path / "cm.svg")          # cells and colour bar are shapes, not pictures
+    assert "<image" not in (tmp_path / "cm.svg").read_text()
+    if page:
+        (W, H), (_, _, b, t) = page
+        assert res.canvas_mm[1] == pytest.approx(H) and res.canvas_mm[0] >= W - 0.01
+        assert res.frame_mm[1] == pytest.approx(H - b - t)            # as high as the other graphs
+
+
+def test_long_row_names_stay_horizontal(tmp_path):
+    n = ["Supraventricular ectopic", "Ventricular ectopic", "Normal"]
+    f = tmp_path / "cm.csv"
+    f.write_text("True \\ Predicted," + ",".join(n) + "\n" + "".join(f"{a},1,2,3\n" for a in n))
+    res = render(auto_spec(f))
+    assert {t.get_rotation() for t in res.ax.get_yticklabels()} == {0}
 
 
 def test_heatmap_in_gui_and_back_to_lines(app):

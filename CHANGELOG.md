@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (confusion matrix heatmap)
+- Heatmap of an n x n table (confusion matrix): square cells. The frame keeps the height that is set, so it lines
+  up with other graphs, and its width equals the height; a fixed page grows to the right if the colour bar needs it.
+  Other tables keep the frame as set.
+- Heatmap: a Y title with a fixed gap moves out of the way of long class names (SVEB), as on curve figures; the Checks
+  tab says so when text or the colour bar runs off a fixed page.
+- Heatmap cells (up to 2500) and the colour bar are vector shapes in SVG / PDF; they were pictures.
+- n x n heatmap: row names are turned 90 degrees like the Y title. Numbers, and names longer than a cell, stay
+  horizontal.
+
 ## 0.1.0.dev13 (2026-12-18, nightly, RTN figure run)
 - Asymmetric error bars (O-029, Origin Plus / Minus columns): a curve can have a separate "Y error (−) column"
   (Plots > More); the "Y error" column is then the + error. Works for bars and the shaded band.

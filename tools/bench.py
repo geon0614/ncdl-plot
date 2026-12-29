@@ -69,8 +69,11 @@ def main():
             problems = checks.check_svg(svg, spec.size.base_pt) + checks.check_ticks(res)
             if spec.size.mode == "frame":
                 fw, fh = checks.svg_frame_mm(svg)
-                if abs(fw - spec.size.frame_mm[0]) > 0.1 or abs(fh - spec.size.frame_mm[1]) > 0.1:
-                    problems.append(f"frame {fw:.2f}x{fh:.2f} mm != {spec.size.frame_mm}")
+                want = spec.size.frame_mm
+                if spec.heatmap is not None and len(res.tick_labels["x"]) == len(res.tick_labels["y"]):
+                    want = (want[1],) * 2               # n x n matrix: square cells
+                if abs(fw - want[0]) > 0.1 or abs(fh - want[1]) > 0.1:
+                    problems.append(f"frame {fw:.2f}x{fh:.2f} mm != {want}")
             entry.update(ok=not problems, problems=problems, overlaps=res.overlaps,
                          warnings=[w for w in res.warnings if "Arial" not in w],
                          render_s=round(t_render, 3), frame_mm=[round(v, 2) for v in res.frame_mm],

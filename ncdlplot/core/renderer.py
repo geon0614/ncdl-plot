@@ -919,14 +919,45 @@ def _thin_number_labels(labels: list[str], most: int = 12) -> list[int]:
     return [i for i, v in enumerate(nums) if v == round(v) and round(v) % step == 0] or [0]
 
 
+def _square_size(size):
+    """Frame height as set (lines up with the other graphs), width = height (n x n matrix -> square cells)."""
+    if size.mode == "canvas" and not size.margins_mm:
+        return size          # shortcut: automatic margins keep the canvas shape, add when a GUI mode uses it
+    fw, fh = layout.frame_mm_estimate(size)
+    if size.mode == "frame":
+        return size.model_copy(update={"frame_mm": (fh, fh)})
+    l, r, b, t = size.margins_mm
+    r = max(r + fw - fh, 0.0)
+    return size.model_copy(update={"margins_mm": (l, r, b, t), "canvas_mm": (l + fh + r, size.canvas_mm[1])})
+
+
+def _turn_row_names(fig, ax) -> bool:
+    """Class names (not numbers) read upwards beside the frame, like the y title, when each fits its cell."""
+    fig.draw_without_rendering()
+    names = [t for t in ax.get_yticklabels() if t.get_text()]
+    if not names or all(re.fullmatch(r"[\d.\u2212-]+", t.get_text()) for t in names):
+        return False
+    r = fig.canvas.get_renderer()
+    cell = ax.get_window_extent(r).height / abs(np.diff(ax.get_ylim())[0])
+    if max(t.get_window_extent(r).width for t in names) > cell:
+        return False
+    for t in names:
+        t.set(rotation=90, va="center")
+    return True
+
+
 def _render_heatmap(spec: FigureSpec, tables, fig, ax, res: RenderResult, base: float, k: float) -> RenderResult:
     """B-019: square cells, names on both axes, optional numbers and colour bar beside the frame."""
     h = spec.heatmap
     m, rows, cols = heatmap_matrix(h, tables[h.data])
     vmin = h.vmin if h.vmin is not None else float(np.nanmin(m))
     vmax = h.vmax if h.vmax is not None else float(np.nanmax(m))
-    im = ax.imshow(m, cmap=h.cmap, vmin=vmin, vmax=vmax, aspect="auto", interpolation="nearest",
-                   extent=(-0.5, m.shape[1] - 0.5, m.shape[0] - 0.5, -0.5))
+    if m.size <= 2500:       # each cell a vector shape (svg / pdf); its own colour on the edge hides the seams
+        im = ax.pcolormesh(np.arange(m.shape[1] + 1) - 0.5, np.arange(m.shape[0] + 1) - 0.5, m, cmap=h.cmap,
+                           vmin=vmin, vmax=vmax, edgecolors="face", linewidth=0.2)
+    else:                    # shortcut: big maps are one picture, thousands of shapes make the file slow to open
+        im = ax.imshow(m, cmap=h.cmap, vmin=vmin, vmax=vmax, aspect="auto", interpolation="nearest",
+                       extent=(-0.5, m.shape[1] - 0.5, m.shape[0] - 0.5, -0.5))
     # U-001: the axis settings that mean something for cells - reverse, numbers on/off, Step = every n-th name
     xl = (-0.5, m.shape[1] - 0.5)
     yl = (m.shape[0] - 0.5, -0.5)                # first row on top, as in the table
@@ -962,6 +993,7 @@ def _render_heatmap(spec: FigureSpec, tables, fig, ax, res: RenderResult, base: 
     if h.colorbar:
         cax = ax.inset_axes((1.04, 0.0, 0.05, 1.0))
         cb = fig.colorbar(im, cax=cax)
+        cb.solids.set(rasterized=False, edgecolor="face", linewidth=0.2)     # matplotlib makes the bar a picture
         cb.outline.set_linewidth(spec.frame.line_width or theme.AT15["frame_lw"] * k)
         cb.outline.set_edgecolor(spec.frame.color)
         cax.tick_params(which="both", direction="in", length=theme.AT15["minor_len"] * k,
@@ -969,9 +1001,27 @@ def _render_heatmap(spec: FigureSpec, tables, fig, ax, res: RenderResult, base: 
         cax.tick_params(which="minor", length=0)
         if h.colorbar_title:
             cb.set_label(to_mathtext(h.colorbar_title), fontsize=theme.font_size("tick", base))
+    size = _square_size(spec.size) if m.shape[0] == m.shape[1] else spec.size
     layout.place_titles(fig, ax, None, spec)     # title gap (mm) as on other figures
-    layout.apply_size(fig, ax, spec.size, res)
+    layout.apply_size(fig, ax, size, res)
+    if m.shape[0] == m.shape[1] and _turn_row_names(fig, ax):
+        layout.apply_size(fig, ax, size, res)
+    if layout.push_titles_clear(fig, ax, None, spec):   # long class names (SVEB) under the y title
+        layout.apply_size(fig, ax, size, res)
+    if h.colorbar and size is not spec.size and size.mode == "canvas":   # the page grows to the right for the bar
+        fig.draw_without_rendering()
+        over = (cax.get_tightbbox(fig.canvas.get_renderer()).x1 - fig.bbox.width) / fig.dpi * 25.4
+        if over > 0:
+            (W, H), (l, r, b, t), d = size.canvas_mm, size.margins_mm, over + size.pad_mm
+            size = size.model_copy(update={"canvas_mm": (W + d, H), "margins_mm": (l, r + d, b, t)})
+            layout.apply_size(fig, ax, size, res)
     res.overlaps = layout.overlap_report(fig, ax, [])
+    if spec.size.mode == "canvas":
+        res.warnings.extend(layout.outside_canvas(fig, [ax]))
+        if h.colorbar:
+            over = (cax.get_tightbbox(fig.canvas.get_renderer()).x1 - fig.bbox.width) / fig.dpi * 25.4
+            if over > 0.3:
+                res.warnings.append(f"colour bar outside the canvas by {over:.1f} mm at the right")
     return res
 
 
